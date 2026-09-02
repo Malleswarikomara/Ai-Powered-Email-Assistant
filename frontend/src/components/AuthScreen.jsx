@@ -324,7 +324,7 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
     setIsGoogleConnecting(true);
     if (clearAppState) clearAppState();
     try {
-      const fetchWithRetry = async (url, options = {}, retries = 10, delay = 2000) => {
+      const fetchWithRetry = async (url, options = {}, retries = 3, delay = 500) => {
         for (let i = 0; i < retries; i++) { try { const res = await fetch(url, options); return res; } catch (err) { if (i === retries - 1) throw err; await new Promise(r => setTimeout(r, delay)); } }
       };
       const res = await fetchWithRetry(`${API_BASE}/auth/google/login`);
