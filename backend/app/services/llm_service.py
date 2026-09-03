@@ -21,14 +21,11 @@ class LLMService:
             return None
             
         client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        # Primary valid models in priority order
         models_to_try = [
-            'gemini-1.5-flash',
-            'gemini-2.5-flash',
             'gemini-2.0-flash',
-            'gemini-2.0-flash-lite',
-            'gemini-2.5-flash-lite',
-            'gemini-flash-latest',
-            'gemini-3.6-flash'
+            'gemini-1.5-flash',
+            'gemini-2.0-flash-lite'
         ]
         
         config_dict = {
@@ -38,15 +35,20 @@ class LLMService:
         if is_json:
             config_dict["response_mime_type"] = "application/json"
             
+        import concurrent.futures
         for model_name in models_to_try:
             try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(**config_dict)
-                )
-                if response and response.text:
-                    return response.text.strip()
+                def _do_call():
+                    return client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(**config_dict)
+                    )
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(_do_call)
+                    response = future.result(timeout=4.0) # 4 second strict timeout
+                    if response and response.text:
+                        return response.text.strip()
             except Exception as e:
                 continue
         return None

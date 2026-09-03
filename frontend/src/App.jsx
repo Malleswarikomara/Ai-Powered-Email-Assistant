@@ -2900,12 +2900,21 @@ export default function App() {
                             <div>
                               <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3 border-b border-zinc-800/50 pb-2">KEY HIGHLIGHTS</h4>
                               <div className="space-y-2 bg-zinc-900/30 p-4 rounded-xl border border-zinc-800/30">
-                                {JSON.parse(selectedEmail.key_points).map((kp, idx) => (
-                                  <div key={idx} className="flex items-start gap-2.5 text-[12px] text-zinc-300">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0 mt-1.5"></div>
-                                    <span>{kp}</span>
-                                  </div>
-                                ))}
+                                {(() => {
+                                  let points = [];
+                                  try {
+                                    const parsed = JSON.parse(selectedEmail.key_points);
+                                    points = Array.isArray(parsed) ? parsed : [String(parsed)];
+                                  } catch {
+                                    points = [String(selectedEmail.key_points)];
+                                  }
+                                  return points.map((kp, idx) => (
+                                    <div key={idx} className="flex items-start gap-2.5 text-[12px] text-zinc-300">
+                                      <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0 mt-1.5"></div>
+                                      <span>{kp}</span>
+                                    </div>
+                                  ));
+                                })()}
                               </div>
                             </div>
                           )}

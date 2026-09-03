@@ -5,11 +5,44 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [isVisible, setIsVisible] = useState(false);
   const canvasRef = useRef(null);
+  // Pre-fetched Google OAuth URL — ready before user clicks button
+  const prefetchedAuthUrl = useRef(null);
+  const [backendReady, setBackendReady] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsVisible(true), 100);
     return () => clearTimeout(timer);
   }, []);
+
+  // ── PRE-FETCH Google OAuth URL immediately when page loads ──
+  // This means when user clicks the button, redirect is INSTANT
+  useEffect(() => {
+    let cancelled = false;
+    const prefetch = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/google/login`, {
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!cancelled && res.ok) {
+          const data = await res.json();
+          if (data.url) {
+            prefetchedAuthUrl.current = data.url;
+            setBackendReady(true);
+          }
+        }
+      } catch {
+        // Backend not ready yet — will retry on button click
+        setBackendReady(false);
+      }
+    };
+    prefetch();
+    // Also retry every 5 seconds if backend not ready
+    const interval = setInterval(() => {
+      if (!prefetchedAuthUrl.current) prefetch();
+      else clearInterval(interval);
+    }, 5000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [API_BASE]);
 
   // ═══ ADVANCED VISUAL EFFECTS CANVAS ═══
   useEffect(() => {
@@ -321,19 +354,25 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
   };
 
   const handleGoogleClick = async () => {
-    setIsGoogleConnecting(true);
     if (clearAppState) clearAppState();
+    // ── INSTANT PATH: Use pre-fetched URL if already available ──
+    if (prefetchedAuthUrl.current) {
+      const url = prefetchedAuthUrl.current;
+      prefetchedAuthUrl.current = null; // Clear so next login gets a fresh URL
+      setBackendReady(false);
+      window.location.href = url;
+      return;
+    }
+    // ── FALLBACK PATH: Pre-fetch wasn't ready, fetch now ──
+    setIsGoogleConnecting(true);
     try {
-      const fetchWithRetry = async (url, options = {}, retries = 3, delay = 500) => {
-        for (let i = 0; i < retries; i++) { try { const res = await fetch(url, options); return res; } catch (err) { if (i === retries - 1) throw err; await new Promise(r => setTimeout(r, delay)); } }
-      };
-      const res = await fetchWithRetry(`${API_BASE}/auth/google/login`);
+      const res = await fetch(`${API_BASE}/auth/google/login`);
       if (!res.ok) throw new Error('Login fetch failed');
       const data = await res.json();
       if (data.url) window.location.href = data.url;
     } catch (err) {
       console.error('Login error:', err);
-      if (setAuthError) setAuthError('Backend server is starting up (takes ~10s). Please try again.');
+      if (setAuthError) setAuthError('Could not reach backend. Make sure the server is running on port 8000.');
       setIsGoogleConnecting(false);
     }
   };
@@ -464,7 +503,7 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
             {isGoogleConnecting ? (
               <span className="relative flex items-center gap-2.5 text-zinc-800 font-bold">
                 <span className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
-                Connecting to backend (might take 15s)...
+                Redirecting to Google...
               </span>
             ) : (
               <span className="relative flex items-center gap-3">
@@ -475,6 +514,9 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
                   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
                 </svg>
                 <span className="text-lg tracking-wide">Continue with Google</span>
+                {backendReady && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" title="Backend ready — instant redirect!" />
+                )}
                 <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition-transform" />
               </span>
             )}
