@@ -19,7 +19,17 @@ import LandingPage from './components/LandingPage';
 import AuthScreen from './components/AuthScreen';
 import { requestFirebaseNotificationPermission, onMessageListener } from './firebase';
 
-const API_BASE = import.meta.env.VITE_API_BASE || `http://${window.location.hostname}:8000/api/v1`;
+const getApiBase = () => {
+  if (import.meta.env.VITE_API_BASE) return import.meta.env.VITE_API_BASE;
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h.startsWith('192.168.') || h.startsWith('10.') || h.startsWith('172.')) {
+      return `http://${h}:8000/api/v1`;
+    }
+  }
+  return 'https://ai-email-assistant-backend-v7yk.onrender.com/api/v1';
+};
+const API_BASE = getApiBase();
 
 const COLORS = ['#3b82f6', '#8b5cf6', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4'];
 const SECURITY_COLORS = ['#22c55e', '#f59e0b', '#ef4444'];

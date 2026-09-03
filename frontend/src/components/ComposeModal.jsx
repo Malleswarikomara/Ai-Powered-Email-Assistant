@@ -1,6 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Paperclip, Loader2, Save, ChevronDown, Clock, Calendar, Sun, Sunrise } from 'lucide-react';
 
+const getApiBase = () => {
+  if (import.meta.env.VITE_API_BASE) return import.meta.env.VITE_API_BASE;
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h.startsWith('192.168.') || h.startsWith('10.') || h.startsWith('172.')) {
+      return `http://${h}:8000/api/v1`;
+    }
+  }
+  return 'https://ai-email-assistant-backend-v7yk.onrender.com/api/v1';
+};
+
 export default function ComposeModal({ isOpen, onClose, onSendWithUndo, initialData }) {
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
@@ -102,7 +113,7 @@ export default function ComposeModal({ isOpen, onClose, onSendWithUndo, initialD
     formData.append('body', data.body);
     if (data.files) data.files.forEach(f => formData.append('files', f));
 
-    const API_BASE = import.meta.env.VITE_API_BASE || `http://${window.location.hostname}:8000/api/v1`;
+    const API_BASE = getApiBase();
     fetch(`${API_BASE}/compose/send`, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
@@ -111,7 +122,7 @@ export default function ComposeModal({ isOpen, onClose, onSendWithUndo, initialD
   };
 
   const handleSaveDraft = () => {
-    const API_BASE = import.meta.env.VITE_API_BASE || `http://${window.location.hostname}:8000/api/v1`;
+    const API_BASE = getApiBase();
     const formData = new FormData();
     formData.append('to', to);
     formData.append('subject', subject);
@@ -129,7 +140,7 @@ export default function ComposeModal({ isOpen, onClose, onSendWithUndo, initialD
 
   const handleScheduleSend = (scheduledAt) => {
     if (!to) return;
-    const API_BASE = import.meta.env.VITE_API_BASE || `http://${window.location.hostname}:8000/api/v1`;
+    const API_BASE = getApiBase();
     const formData = new FormData();
     formData.append('to', to);
     if (cc) formData.append('cc', cc);
