@@ -126,11 +126,62 @@ SCOPES = [
     'openid'
 ]
 
+from pydantic import BaseModel
+
+class QuickLoginRequest(BaseModel):
+    email: str = "harishreddysirigireddy@gmail.com"
+
+@router.get("/quick-users")
+def get_quick_users(db: Session = Depends(get_db)):
+    users = db.query(models.User).filter(models.User.is_active == True).all()
+    result = []
+    for u in users:
+        email_count = db.query(models.Email).filter(models.Email.user_id == u.id).count()
+        result.append({
+            "id": u.id,
+            "email": u.email,
+            "full_name": u.full_name or u.email.split('@')[0],
+            "email_count": email_count
+        })
+    return result
+
+@router.post("/quick-login")
+def quick_login(payload: QuickLoginRequest, db: Session = Depends(get_db)):
+    email_address = payload.email.lower().strip()
+    user = db.query(models.User).filter(models.User.email == email_address).first()
+    if not user:
+        # Fallback to the user with the most emails
+        user = db.query(models.User).first()
+    
+    if not user:
+        user = models.User(
+            email=email_address,
+            full_name="Harish Reddy",
+            is_active=True
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    jwt_token = security.create_access_token(
+        user.email, expires_delta=access_token_expires
+    )
+    return {
+        "access_token": jwt_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name
+        }
+    }
+
 # In-memory store for PKCE verifiers to avoid cross-origin cookie issues
 OAUTH_SESSIONS = {}
 
 @router.get("/google/login")
-def google_login(request: Request):
+def google_login(request: Request, origin: str = None):
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         raise HTTPException(
             status_code=500, 
@@ -159,8 +210,15 @@ def google_login(request: Request):
         prompt='select_account consent'
     )
     
-    if hasattr(flow, 'code_verifier'):
-        OAUTH_SESSIONS[state] = flow.code_verifier
+    frontend_origin = origin or request.headers.get("origin") or request.headers.get("referer")
+    if frontend_origin and frontend_origin.endswith('/'):
+        frontend_origin = frontend_origin[:-1]
+
+    verifier = getattr(flow, 'code_verifier', None)
+    OAUTH_SESSIONS[state] = {
+        "code_verifier": verifier,
+        "origin": frontend_origin
+    }
     
     from fastapi.responses import JSONResponse
     response = JSONResponse(content={"url": authorization_url})
@@ -169,8 +227,12 @@ def google_login(request: Request):
 
 @router.get("/google/callback")
 def google_callback(request: Request, state: str = None, code: str = None):
+    session_info = OAUTH_SESSIONS.pop(state, {}) if isinstance(OAUTH_SESSIONS.get(state), dict) else {"code_verifier": OAUTH_SESSIONS.pop(state, None), "origin": None}
+    code_verifier = session_info.get("code_verifier")
+    frontend_origin = session_info.get("origin") or "http://localhost:5173"
+
     if not code:
-        return RedirectResponse(url="http://localhost:5173/?error=missing_code")
+        return RedirectResponse(url=f"{frontend_origin}/?error=missing_code")
         
     client_config = {
         "web": {
@@ -189,7 +251,6 @@ def google_callback(request: Request, state: str = None, code: str = None):
     )
     
     # Retrieve the PKCE code_verifier from memory
-    code_verifier = OAUTH_SESSIONS.pop(state, None)
     if code_verifier:
         flow.code_verifier = code_verifier
         
@@ -197,7 +258,7 @@ def google_callback(request: Request, state: str = None, code: str = None):
         flow.fetch_token(code=code)
     except Exception as e:
         print(f"Error fetching token: {e}")
-        return RedirectResponse(url="http://localhost:5173/?error=oauth_failed")
+        return RedirectResponse(url=f"{frontend_origin}/?error=oauth_failed")
         
     credentials = flow.credentials
     
@@ -209,10 +270,10 @@ def google_callback(request: Request, state: str = None, code: str = None):
         full_name = user_info.get('name')
     except Exception as e:
         print(f"Error fetching user info: {e}")
-        return RedirectResponse(url="http://localhost:5173/?error=oauth_failed")
+        return RedirectResponse(url=f"{frontend_origin}/?error=oauth_failed")
         
     if not email_address:
-        return RedirectResponse(url="http://localhost:5173/?error=missing_email")
+        return RedirectResponse(url=f"{frontend_origin}/?error=missing_email")
         
     db = next(get_db())
     user = db.query(models.User).filter(models.User.email == email_address).first()
@@ -248,7 +309,7 @@ def google_callback(request: Request, state: str = None, code: str = None):
     )
     
     # Redirect to frontend with JWT
-    return RedirectResponse(url=f"http://localhost:5173/?token={jwt_token}")
+    return RedirectResponse(url=f"{frontend_origin}/?token={jwt_token}")
 
 @router.get("/me", response_model=schemas.UserResponse)
 def read_user_me(

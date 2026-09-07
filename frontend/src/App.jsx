@@ -22,12 +22,14 @@ import { requestFirebaseNotificationPermission, onMessageListener } from './fire
 const getApiBase = () => {
   if (import.meta.env.VITE_API_BASE) return import.meta.env.VITE_API_BASE;
   if (typeof window !== 'undefined') {
+    const custom = localStorage.getItem('custom_api_base');
+    if (custom) return custom;
     const h = window.location.hostname;
     if (h === 'localhost' || h === '127.0.0.1' || h.startsWith('192.168.') || h.startsWith('10.') || h.startsWith('172.')) {
       return `http://${h}:8000/api/v1`;
     }
   }
-  return 'https://ai-email-assistant-backend-v7yk.onrender.com/api/v1';
+  return 'https://vitamins-toxic-alignment-assigned.trycloudflare.com/api/v1';
 };
 const API_BASE = getApiBase();
 
@@ -1552,6 +1554,9 @@ export default function App() {
           setSearchQuery('');
           setSearchResults([]);
           setIsSearchActive(false);
+        }}
+        onQuickLogin={(newToken) => {
+          setToken(newToken);
         }}
       />
     );

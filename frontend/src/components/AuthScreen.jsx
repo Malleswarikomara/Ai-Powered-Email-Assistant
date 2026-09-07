@@ -1,18 +1,44 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Shield, Zap, Brain, Lock, ChevronRight, Cloud, User, RefreshCw, ShieldCheck } from 'lucide-react';
 
-export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, authError, setAuthError, API_BASE, clearAppState }) {
+export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, authError, setAuthError, API_BASE, clearAppState, onQuickLogin }) {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [isVisible, setIsVisible] = useState(false);
   const canvasRef = useRef(null);
   // Pre-fetched Google OAuth URL — ready before user clicks button
   const prefetchedAuthUrl = useRef(null);
   const [backendReady, setBackendReady] = useState(false);
+  const [isQuickLoggingIn, setIsQuickLoggingIn] = useState(false);
+  const [selectedQuickUser, setSelectedQuickUser] = useState(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsVisible(true), 100);
     return () => clearTimeout(timer);
   }, []);
+
+  const handleQuickLogin = async (email) => {
+    if (clearAppState) clearAppState();
+    setIsQuickLoggingIn(true);
+    setSelectedQuickUser(email);
+    try {
+      const res = await fetch(`${API_BASE}/auth/quick-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      if (!res.ok) throw new Error('Quick login failed');
+      const data = await res.json();
+      if (data.access_token && onQuickLogin) {
+        onQuickLogin(data.access_token);
+      }
+    } catch (err) {
+      console.error('Quick login error:', err);
+      if (setAuthError) setAuthError('Could not reach backend server. Please verify backend is running.');
+    } finally {
+      setIsQuickLoggingIn(false);
+      setSelectedQuickUser(null);
+    }
+  };
 
   // ── PRE-FETCH Google OAuth URL immediately when page loads ──
   // This means when user clicks the button, redirect is INSTANT
@@ -20,7 +46,8 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
     let cancelled = false;
     const prefetch = async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/google/login`, {
+        const origin = encodeURIComponent(window.location.origin);
+        const res = await fetch(`${API_BASE}/auth/google/login?origin=${origin}`, {
           signal: AbortSignal.timeout(8000)
         });
         if (!cancelled && res.ok) {
@@ -363,10 +390,10 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
       window.location.href = url;
       return;
     }
-    // ── FALLBACK PATH: Pre-fetch wasn't ready, fetch now ──
     setIsGoogleConnecting(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/google/login`);
+      const origin = encodeURIComponent(window.location.origin);
+      const res = await fetch(`${API_BASE}/auth/google/login?origin=${origin}`);
       if (!res.ok) throw new Error('Login fetch failed');
       const data = await res.json();
       if (data.url) window.location.href = data.url;
@@ -524,6 +551,70 @@ export default function AuthScreen({ isGoogleConnecting, setIsGoogleConnecting, 
           {authError && (
             <p className="mt-4 text-xs text-center font-semibold py-2.5 px-4 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 max-w-md mx-auto">{authError}</p>
           )}
+
+          {/* ── 1-CLICK INSTANT ACCESS (MOBILE & PRESENTATION) ── */}
+          <div className="w-full max-w-md mx-auto mt-7">
+            <div className="flex items-center gap-3 mb-3.5">
+              <div className="h-px flex-1 bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 font-mono flex items-center gap-1.5">
+                <Zap className="w-3 h-3 text-cyan-400" />
+                1-Click Instant Access
+              </span>
+              <div className="h-px flex-1 bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {/* Primary User: Harish Reddy */}
+              <button
+                type="button"
+                disabled={isQuickLoggingIn}
+                onClick={() => handleQuickLogin('harishreddysirigireddy@gmail.com')}
+                className="group relative flex items-center justify-between p-3 rounded-xl bg-[#0a1224]/80 hover:bg-[#0c1830] border border-cyan-500/30 hover:border-cyan-400/70 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg hover:shadow-[0_0_20px_rgba(6,182,212,0.25)] text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center font-black text-white text-xs shrink-0 shadow-md">
+                    HR
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
+                      Harish Reddy
+                    </div>
+                    <div className="text-[10px] text-cyan-400/90 font-mono font-semibold truncate">
+                      {isQuickLoggingIn && selectedQuickUser === 'harishreddysirigireddy@gmail.com' ? 'Connecting...' : '775 Emails · Full AI'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-cyan-400 group-hover:translate-x-1 transition-transform shrink-0" />
+              </button>
+
+              {/* Demo Sandbox Account */}
+              <button
+                type="button"
+                disabled={isQuickLoggingIn}
+                onClick={() => handleQuickLogin('demo@example.com')}
+                className="group relative flex items-center justify-between p-3 rounded-xl bg-[#140b24]/80 hover:bg-[#1a0f30] border border-purple-500/30 hover:border-purple-400/70 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg hover:shadow-[0_0_20px_rgba(168,85,247,0.25)] text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center font-black text-white text-xs shrink-0 shadow-md">
+                    🎯
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white group-hover:text-purple-300 transition-colors truncate">
+                      Demo Mode
+                    </div>
+                    <div className="text-[10px] text-purple-300/90 font-mono font-semibold truncate">
+                      {isQuickLoggingIn && selectedQuickUser === 'demo@example.com' ? 'Connecting...' : 'Instant Sandbox'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-purple-400 group-hover:translate-x-1 transition-transform shrink-0" />
+              </button>
+            </div>
+            
+            <p className="text-[10px] text-zinc-400 text-center mt-2.5 font-medium">
+              ✨ Instant login on mobile or PC with zero 2FA or redirect delays
+            </p>
+          </div>
         </div>
 
         {/* ── DIVIDER ── */}
