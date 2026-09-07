@@ -29,7 +29,7 @@ const getApiBase = () => {
       return `http://${h}:8000/api/v1`;
     }
   }
-  return 'https://vitamins-toxic-alignment-assigned.trycloudflare.com/api/v1';
+  return 'https://dressing-fairfield-cia-traveling.trycloudflare.com/api/v1';
 };
 const API_BASE = getApiBase();
 
